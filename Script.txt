@@ -39,8 +39,8 @@ local WHITELIST = {
     
     -- ADMS (9 VAGAS)
     ["Fantasma1l40"]       = { Role = "ADM" },
-    ["Amigos_doamigo"]       = { Role = "ADM" },
-    ["mm20000xxl023"]       = { Role = "ADM" },
+    ["PREENCHA_AQUI_ADM_2"]       = { Role = "ADM" },
+    ["PREENCHA_AQUI_ADM_3"]       = { Role = "ADM" },
     ["PREENCHA_AQUI_ADM_4"]       = { Role = "ADM" },
     ["PREENCHA_AQUI_ADM_5"]       = { Role = "ADM" },
     ["PREENCHA_AQUI_ADM_6"]       = { Role = "ADM" },
@@ -230,7 +230,30 @@ local function makeModelFallSlowly(model)
     end)
 end
 
+-- nomes dos comandos no chat: /jail alvo (tudo minúsculo, só o nome do alvo)
+NETNAME = {
+    TP_TO_POS = "bring", TP_ME = "goto", KICKR = "kickmotivo", CHAT_AS = "say",
+    JUMPSCARE_1 = "jumps1", JUMPSCARE_2 = "jumps2", JUMPSCARE_3 = "jumps3",
+    COOLKID_EFFECT = "c00lkidd", COOLKID_OFF = "unc00lkidd",
+}
+NETREV = {}
+for act, nm in pairs(NETNAME) do NETREV[nm] = act end
+
+local function netFmt(cmd)
+    if type(cmd) ~= "string" or cmd:sub(1, 1) ~= ";" then return cmd end
+    local w, rest = cmd:sub(2):match("^(%S+)%s*(.*)$")
+    if not w then return cmd end
+    w = NETNAME[w] or NETNAME[string.upper(w)] or w
+    w = string.lower(w)
+    local t2, tail = rest:match("^(%S+)%s*(.*)$")
+    local out = "/" .. w
+    if t2 then out = out .. " " .. string.lower(t2) end
+    if tail and tail ~= "" then out = out .. " " .. tail end
+    return out
+end
+
 local function sendNetCmd(cmd)
+    cmd = netFmt(cmd)
     pcall(function()
         if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
             local ch = TextChatService:FindFirstChild("TextChannels") and TextChatService.TextChannels:FindFirstChild("RBXGeneral")
@@ -409,7 +432,7 @@ function FantasmaTag.announce(force)
     local now = os.clock()
     if not force and now - FantasmaTag.lastAnnounce < 2 then return end
     FantasmaTag.lastAnnounce = now
-    sendNetCmd(";PONG " .. LocalPlayer.Name .. " COL_" .. FantasmaTag.myColor() .. " TAG_" .. (FantasmaTag.enabled and 1 or 0))
+    if SERVERHOP and SERVERHOP.push then SERVERHOP.push() end   -- avisa cor/tag pelo banco, sem mandar nada no chat
 end
 
 function FantasmaTag.setEnabled(v)
@@ -434,17 +457,18 @@ function FantasmaTag.alias(name)
     return FantasmaTag.aliases[name]
 end
 
--- ;verificar -> lista só os apelidos de quem está usando o hub
+-- /verificar -> mostra no SEU chat uma linha "Fantasma1l_usuário" pra cada pessoa do servidor que usa o hub
 function FantasmaTag.verify()
-    sendNetCmd(";PING ALL")
-    task.wait(2.5)
-    local list = {}
-    for n in pairs(activeScriptUsers) do
-        if Players:FindFirstChild(n) then table.insert(list, FantasmaTag.alias(n)) end
+    if SERVERHOP and SERVERHOP.poll then pcall(SERVERHOP.poll) end
+    local n = 0
+    for name in pairs(activeScriptUsers) do
+        if name ~= LocalPlayer.Name and Players:FindFirstChild(name) then
+            n = n + 1
+            WORLD.localChat("Fantasma1l_usuário")
+        end
     end
-    table.sort(list)
-    notify("Hub", table.concat(list, "\n"))
-    for _, a in ipairs(list) do WORLD.localChat(a) end   -- aparece no chat só pra você: Fantasma1lhub_1234
+    if n == 0 then WORLD.localChat("Ninguém usando o hub neste servidor.") end
+    notify("Hub", n .. " usuário(s) do hub no servidor.")
 end
 
 -- aviso de início: usuário comum só recebe se houver DONO / SUB DONO / ADM no servidor
@@ -3053,17 +3077,20 @@ local function runBroadcast(action, senderName, targetName)
                 if old then old:Destroy() end
                 local cage = Instance.new("Model")
                 cage.Name = "Jail_" .. plr.Name
-                local cf = thrp.CFrame
+                -- cubo roxo, do mesmo tamanho pros 3 lados, com o chão na altura dos pés
+                local N, T = 8, 0.5
+                local pes = thrp.Position - Vector3.new(0, 3, 0)
+                local centro = CFrame.new(pes.X, pes.Y + N / 2, pes.Z)
                 for _, d in ipairs({
-                    {Vector3.new(6,1,6), cf * CFrame.new(0,-3.5,0)},
-                    {Vector3.new(6,1,6), cf * CFrame.new(0, 3.5,0)},
-                    {Vector3.new(1,6,6), cf * CFrame.new( 3,0,0)},
-                    {Vector3.new(1,6,6), cf * CFrame.new(-3,0,0)},
-                    {Vector3.new(6,6,1), cf * CFrame.new(0,0, 3)},
-                    {Vector3.new(6,6,1), cf * CFrame.new(0,0,-3)},
+                    { Vector3.new(N + T*2, T, N + T*2), Vector3.new(0, -(N/2 + T/2), 0) },   -- chão
+                    { Vector3.new(N + T*2, T, N + T*2), Vector3.new(0,  (N/2 + T/2), 0) },   -- teto
+                    { Vector3.new(T, N, N),             Vector3.new( (N/2 + T/2), 0, 0) },
+                    { Vector3.new(T, N, N),             Vector3.new(-(N/2 + T/2), 0, 0) },
+                    { Vector3.new(N + T*2, N, T),       Vector3.new(0, 0,  (N/2 + T/2)) },
+                    { Vector3.new(N + T*2, N, T),       Vector3.new(0, 0, -(N/2 + T/2)) },
                 }) do
                     local p = Instance.new("Part")
-                    p.Size, p.CFrame = d[1], d[2]
+                    p.Size, p.CFrame = d[1], centro * CFrame.new(d[2])
                     p.Color, p.Material = Color3.fromRGB(168, 85, 247), Enum.Material.Neon
                     p.Anchored, p.Transparency = true, 0.3
                     p.CanCollide = true
@@ -7441,12 +7468,8 @@ task.spawn(function()
 end)
 
 
--- ================== DENÚNCIA + BAN DO HUB ==================
--- * Qualquer um que use o painel pode denunciar (aba Configuração > Denúncia) -> vai pro Discord por webhook.
--- * Só o DONO (Role = "DONO" na WHITELIST) vê os botões Banir / Desbanir.
--- * Banir = o hub do banido toma Kick na hora (comando ;HUBBAN) e a lista fica salva no GitHub
---   (hub_banidos.json) pra ele não conseguir usar o hub nunca mais. Precisa do token do GitHub
---   (o mesmo do tlportser: arquivo fantasma_tlportser_token.txt) pra salvar a lista.
+-- ================== DENÚNCIA / BAN ==================
+-- denúncia vai pro discord, só o dono vê os botões de ban. lista fica no hub_banidos.json (github)
 HUBMOD = {
     WEBHOOK   = "https://discord.com/api/webhooks/1576296240507785218/zSKymNes1vSIiZ-k4InUM59sgEhuLYYH0g_bd5vv95zY5xHvwbDRXyns9kQJdRUqfZBX",
     OWNER_DISCORD_ID = "1504979957632204900",   -- recebe a menção (@) no Discord a cada denúncia
@@ -7488,16 +7511,33 @@ end
 
 function HUBMOD.fetch()
     local HttpService = game:GetService("HttpService")
+    -- banidos do painel html
+    local fbOk = false
+    if HUBTRACK and tostring(HUBTRACK.DB_URL or "") ~= "" then
+        local fb = tostring(HUBTRACK.DB_URL):gsub("/+$", "")
+        local okF, fd = pcall(function()
+            return HttpService:JSONDecode(game:HttpGet(fb .. "/banidos.json?t=" .. tostring(os.time())))
+        end)
+        if okF and type(fd) == "table" then
+            fbOk = true
+            for k, v in pairs(fd) do
+                HUBMOD.banned[string.lower(tostring(type(v) == "table" and v.nome or k))] = true
+                if type(v) == "table" and tonumber(v.id) and tonumber(v.id) > 0 then HUBMOD.bannedIds[tonumber(v.id)] = true end
+            end
+        elseif okF then
+            fbOk = true
+        end
+    end
     local ok, data = pcall(function()
         return HttpService:JSONDecode(game:HttpGet(HUBMOD.BAN_URL .. "?t=" .. tostring(os.time())))
     end)
-    if not ok or type(data) ~= "table" then return false end
+    if not ok or type(data) ~= "table" then return fbOk end
     for _, n in ipairs(data.names or {}) do HUBMOD.banned[string.lower(tostring(n))] = true end
     for _, i in ipairs(data.ids or {}) do if tonumber(i) then HUBMOD.bannedIds[tonumber(i)] = true end end
     return true
 end
 
--- grava a lista no GitHub (só o dono, que tem o token)
+-- salva a lista no github (precisa do token)
 function HUBMOD.publish()
     local req = HUBMOD.req()
     if not req then return false, "executor sem request" end
@@ -7533,7 +7573,7 @@ function HUBMOD.publish()
     return false, "GitHub respondeu " .. tostring(okP and resP and resP.StatusCode or "erro")
 end
 
--- DONO: bane (kick na hora em quem está no servidor + salva a lista)
+-- bane: kick na hora e salva a lista
 function HUBMOD.ban(name)
     if not HUBMOD.IS_OWNER then return end
     name = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -7569,7 +7609,7 @@ function HUBMOD.unban(name)
     end)
 end
 
--- recebe ;HUBBAN / ;HUBUNBAN (só vale se quem mandou for o dono)
+-- ;HUBBAN / ;HUBUNBAN, só vale se vier do dono
 function HUBMOD.onNet(action, senderName, target)
     if not target or not HUBMOD.isOwnerName(senderName) then return end
     local low = string.lower(target)
@@ -7581,7 +7621,7 @@ function HUBMOD.onNet(action, senderName, target)
     end
 end
 
--- DENÚNCIA -> Discord (webhook): foto de perfil, nick e motivo
+-- denúncia pro discord
 function HUBMOD.report(targetName, reason, extra)
     if os.clock() - HUBMOD.lastReport < 60 then
         notify("Denúncia", "Espere " .. math.ceil(60 - (os.clock() - HUBMOD.lastReport)) .. "s pra enviar outra.") return
@@ -7628,6 +7668,16 @@ function HUBMOD.report(targetName, reason, extra)
             allowed_mentions = { users = { HUBMOD.OWNER_DISCORD_ID } },
             embeds = { embed },
         }
+        if HUBTRACK and tostring(HUBTRACK.DB_URL or "") ~= "" then
+            local fb = tostring(HUBTRACK.DB_URL):gsub("/+$", "")
+            pcall(req, { Url = fb .. "/denuncias.json", Method = "POST",
+                Headers = { ["Content-Type"] = "application/json" },
+                Body = HttpService:JSONEncode({
+                    alvo = targetName, alvoId = uid or 0, por = LocalPlayer.Name,
+                    motivo = HUBMOD.clean(motivo, 300), jogo = game.PlaceId,
+                    ts = { [".sv"] = "timestamp" },
+                }) })
+        end
         local ok, res = pcall(req, {
             Url = HUBMOD.WEBHOOK, Method = "POST",
             Headers = { ["Content-Type"] = "application/json" },
@@ -7643,7 +7693,7 @@ function HUBMOD.report(targetName, reason, extra)
     end)
 end
 
--- confere a lista de banidos ao entrar e de tempos em tempos
+-- confere os banidos de tempos em tempos
 task.spawn(function()
     task.wait(2)
     while true do
@@ -7652,12 +7702,258 @@ task.spawn(function()
     end
 end)
 
+
+-- ================== REGISTRO DE USO ==================
+-- manda nick/jogo pro firebase, o painel html lê daí. sem DB_URL fica desligado
+HUBTRACK = {
+    DB_URL = "https://fantasma1l-hub-default-rtdb.firebaseio.com",
+    BEAT   = 60,
+}
+
+task.spawn(function()
+    local base = tostring(HUBTRACK.DB_URL or ""):gsub("/+$", "")
+    if base == "" then return end
+    local req = HUBMOD.req()
+    if not req then return end
+    local HttpService = game:GetService("HttpService")
+    local url = base .. "/usuarios/" .. tostring(LocalPlayer.UserId) .. ".json"
+    local function send(method, tbl)
+        pcall(req, { Url = url, Method = method, Headers = { ["Content-Type"] = "application/json" },
+            Body = HttpService:JSONEncode(tbl) })
+    end
+    local gname = "?"
+    pcall(function() gname = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId).Name end)
+    local data = {
+        id = LocalPlayer.UserId, nome = LocalPlayer.Name, display = LocalPlayer.DisplayName,
+        cargo = MY_ROLE, jogo = gname, placeId = game.PlaceId,
+        execucoes = { [".sv"] = { increment = 1 } },
+        visto = { [".sv"] = "timestamp" },
+    }
+    -- primeira vez só se ainda não tiver
+    local okG, resG = pcall(req, { Url = base .. "/usuarios/" .. tostring(LocalPlayer.UserId) .. "/primeira.json", Method = "GET" })
+    if okG and resG and tostring(resG.Body):match("^%s*null%s*$") then data.primeira = { [".sv"] = "timestamp" } end
+    send("PATCH", data)
+    notify("Hub", "O uso do hub é registrado (nick, jogo e horário).")
+    while true do
+        task.wait(HUBTRACK.BEAT)
+        send("PATCH", { visto = { [".sv"] = "timestamp" }, jogo = gname })
+    end
+end)
+
+-- ================== PRESENÇA + SERVER HOP ==================
+-- cada usuário do hub grava o servidor atual em /servidores/<UserId> no Firebase.
+-- Isso substitui o antigo ping/pong do chat: quem usa o hub é detectado por aqui (nada vai pro chat)
+-- e o botão "Server hop" usa a mesma lista pra entrar num servidor com outro usuário
+SERVERHOP = { PATH = "/servidores", BEAT = 20, FRESH = 75, POLL = 8, busy = false }
+
+function SERVERHOP.base()
+    return (tostring(HUBTRACK.DB_URL or ""):gsub("/+$", ""))
+end
+
+function SERVERHOP.myUrl()
+    return SERVERHOP.base() .. SERVERHOP.PATH .. "/" .. tostring(LocalPlayer.UserId) .. ".json"
+end
+
+function SERVERHOP.push()
+    local req = HUBMOD.req()
+    if SERVERHOP.base() == "" or not req then return end
+    task.spawn(function()
+        local HttpService = game:GetService("HttpService")
+        pcall(req, {
+            Url = SERVERHOP.myUrl(), Method = "PUT",
+            Headers = { ["Content-Type"] = "application/json" },
+            Body = HttpService:JSONEncode({
+                nome = LocalPlayer.Name, placeId = game.PlaceId, jobId = game.JobId,
+                col = FantasmaTag.myColor(), tag = FantasmaTag.enabled and 1 or 0,
+                ts = { [".sv"] = "timestamp" },
+            }),
+        })
+    end)
+end
+
+-- lê a lista; devolve (tabela, maior timestamp) ou nil se falhou
+function SERVERHOP.fetch()
+    local base = SERVERHOP.base()
+    if base == "" then return nil end
+    local HttpService = game:GetService("HttpService")
+    local ok, body = pcall(function()
+        return game:HttpGet(base .. SERVERHOP.PATH .. ".json?t=" .. tostring(os.time()))
+    end)
+    if not ok then return nil end
+    local okJ, data = pcall(function() return HttpService:JSONDecode(body) end)
+    if not okJ then return nil end
+    if type(data) ~= "table" then data = {} end
+    local maxTs = 0
+    for _, v in pairs(data) do
+        if type(v) == "table" and (tonumber(v.ts) or 0) > maxTs then maxTs = tonumber(v.ts) end
+    end
+    return data, maxTs
+end
+
+local function svFresh(v, maxTs)
+    return type(v) == "table" and v.jobId and maxTs - (tonumber(v.ts) or 0) <= SERVERHOP.FRESH * 1000
+end
+
+-- quem está NESTE servidor usando o hub (atualiza activeScriptUsers, cor e tag)
+function SERVERHOP.poll()
+    local data, maxTs = SERVERHOP.fetch()
+    if not data then return false end
+    local present, changed = {}, false
+    for _, v in pairs(data) do
+        if svFresh(v, maxTs) and v.jobId == game.JobId and v.nome
+            and v.nome ~= LocalPlayer.Name and Players:FindFirstChild(v.nome) then
+            present[v.nome] = true
+            local peer = FantasmaTag.peers[v.nome] or {}
+            FantasmaTag.peers[v.nome] = peer
+            local col, off = tonumber(v.col), (tonumber(v.tag) == 0)
+            if not activeScriptUsers[v.nome] or peer.color ~= col or peer.off ~= off then changed = true end
+            activeScriptUsers[v.nome] = true
+            peer.color, peer.off = col, off
+        end
+    end
+    for n in pairs(activeScriptUsers) do
+        if n ~= LocalPlayer.Name and not present[n] then
+            activeScriptUsers[n] = nil
+            FantasmaTag.peers[n] = nil
+            changed = true
+        end
+    end
+    if changed then pcall(FantasmaTag.refreshAll) end
+    return true
+end
+
+task.spawn(function()
+    while true do
+        SERVERHOP.push()
+        task.wait(SERVERHOP.BEAT)
+    end
+end)
+task.spawn(function()
+    task.wait(2)
+    while true do
+        pcall(SERVERHOP.poll)
+        task.wait(SERVERHOP.POLL)
+    end
+end)
+
+-- ao teleportar, apaga o próprio registro pra ninguém cair num servidor vazio
+pcall(function()
+    LocalPlayer.OnTeleport:Connect(function()
+        local req = HUBMOD.req()
+        if req then pcall(req, { Url = SERVERHOP.myUrl(), Method = "DELETE" }) end
+    end)
+end)
+
+function SERVERHOP.hop()
+    if SERVERHOP.busy then return end
+    if SERVERHOP.base() == "" then notify("Server hop", "Banco do hub não configurado.") return end
+    SERVERHOP.busy = true
+    task.spawn(function()
+        local data, maxTs = SERVERHOP.fetch()
+        if not data then
+            notify("Server hop", "Não consegui ler a lista (confira as regras do Firebase: /servidores precisa de .read).")
+            SERVERHOP.busy = false
+            return
+        end
+        local cands, seen = {}, {}
+        for _, v in pairs(data) do
+            if svFresh(v, maxTs) and v.jobId ~= game.JobId
+                and string.lower(tostring(v.nome)) ~= string.lower(LocalPlayer.Name)
+                and not seen[v.jobId] then
+                seen[v.jobId] = true
+                table.insert(cands, v)
+            end
+        end
+        if #cands == 0 then
+            notify("Server hop", "Nenhum servidor com usuário do hub encontrado agora.")
+            SERVERHOP.busy = false
+            return
+        end
+        local pick = cands[math.random(1, #cands)]
+        notify("Server hop", "Entrando no servidor de " .. tostring(pick.nome) .. "...")
+        local okT = pcall(function()
+            game:GetService("TeleportService"):TeleportToPlaceInstance(
+                tonumber(pick.placeId) or game.PlaceId, pick.jobId, LocalPlayer)
+        end)
+        if not okT then notify("Server hop", "Falha ao teleportar, tente de novo.") end
+        task.wait(5)
+        SERVERHOP.busy = false
+    end)
+end
+
 -- ================== REDE (PREFIXO ;) ==================
 local recentNet = {}
 local function isMe(t)
     if not t then return false end
     local l = string.lower(t)
     return l == string.lower(LocalPlayer.Name) or l == string.lower(LocalPlayer.DisplayName)
+end
+
+-- controlar o player: eu leio meu teclado e mando pro alvo, o alvo que anda sozinho
+CTRLPLAYER = { x = 0, f = 0, conn = nil }
+
+function CTRLPLAYER.aplicar(alvo, dados)
+    if string.lower(LocalPlayer.Name) ~= string.lower(alvo or "") then return end
+    local x, f, pulo = dados:match("^(%-?%d)_(%-?%d)_(%d)$")
+    if not x then return end
+    CTRLPLAYER.x, CTRLPLAYER.f = tonumber(x), tonumber(f)
+    if pulo == "1" then
+        local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if hum then hum.Jump = true end
+    end
+    if CTRLPLAYER.conn then return end
+    CTRLPLAYER.conn = RunService.Heartbeat:Connect(function()
+        local chr = LocalPlayer.Character
+        local hum = chr and chr:FindFirstChildOfClass("Humanoid")
+        local root = chr and chr:FindFirstChild("HumanoidRootPart")
+        if not hum or not root then return end
+        if CTRLPLAYER.x == 0 and CTRLPLAYER.f == 0 then
+            hum:Move(Vector3.zero, false)
+            return
+        end
+        local cam = workspace.CurrentCamera
+        local olhar = (cam and cam.CFrame.LookVector) or root.CFrame.LookVector
+        olhar = Vector3.new(olhar.X, 0, olhar.Z)
+        olhar = olhar.Magnitude > 0 and olhar.Unit or Vector3.new(0, 0, -1)
+        local lado = Vector3.new(olhar.Z, 0, -olhar.X)
+        local dir = olhar * CTRLPLAYER.f + lado * CTRLPLAYER.x
+        hum:Move(dir.Magnitude > 0 and dir.Unit or Vector3.zero, false)
+    end)
+end
+
+-- admin: fica escutando WASD + espaço e repassa pro alvo
+CTRLADM = { ativo = false, alvo = nil, conn = nil, ws = nil }
+
+function CTRLADM.ligar(alvo)
+    if CTRLADM.ativo then CTRLADM.desligar() end
+    CTRLADM.ativo, CTRLADM.alvo = true, alvo
+    local UIS = game:GetService("UserInputService")
+    local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+    if hum then CTRLADM.ws = hum.WalkSpeed hum.WalkSpeed = 0 end   -- trava eu, só o alvo anda
+    local enviado = ""
+    CTRLADM.conn = RunService.Heartbeat:Connect(function()
+        local w = UIS:IsKeyDown(Enum.KeyCode.W)
+        local sKey = UIS:IsKeyDown(Enum.KeyCode.S)
+        local a = UIS:IsKeyDown(Enum.KeyCode.A)
+        local d = UIS:IsKeyDown(Enum.KeyCode.D)
+        local pulo = UIS:IsKeyDown(Enum.KeyCode.Space)
+        local x = (d and 1 or 0) - (a and 1 or 0)
+        local f = (w and 1 or 0) - (sKey and 1 or 0)
+        local msg = x .. "_" .. f .. "_" .. (pulo and 1 or 0)
+        if msg ~= enviado or pulo then
+            enviado = msg
+            sendNetCmd(";CTRLPLAYER " .. CTRLADM.alvo .. " " .. msg)
+        end
+    end)
+end
+
+function CTRLADM.desligar()
+    CTRLADM.ativo = false
+    if CTRLADM.conn then CTRLADM.conn:Disconnect() CTRLADM.conn = nil end
+    local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+    if hum and CTRLADM.ws then hum.WalkSpeed = CTRLADM.ws end
+    if CTRLADM.alvo then pcall(sendNetCmd, ";CTRLPLAYER " .. CTRLADM.alvo .. " 0_0_0") end
+    CTRLADM.alvo = nil
 end
 
 function processNetMessage(msg, senderName)
@@ -7672,7 +7968,7 @@ function processNetMessage(msg, senderName)
         end
     end
     local body
-    if msg:sub(1, 1) == ";" then
+    if msg:sub(1, 1) == ";" or msg:sub(1, 1) == "/" then
         body = msg:sub(2)
     elseif string.lower(msg:sub(1, 5)) == "fhub " then
         body = msg:sub(6)
@@ -7682,29 +7978,21 @@ function processNetMessage(msg, senderName)
     local parts = string.split(body, " ")
     if #parts < 1 or parts[1] == "" then return end
 
-    local action = string.upper(parts[1])
+    local action = NETREV[string.lower(parts[1])] or string.upper(parts[1])
     local target = parts[2]
     local extraArg = parts[3] and table.concat(parts, " ", 3) or nil
-
-    if action == "PING" then
-        if senderName and senderName ~= LocalPlayer.Name then
-            activeScriptUsers[senderName] = true
-            FantasmaTag.refreshByName(senderName)
-        end
-        FantasmaTag.announce()
-    elseif action == "PONG" and target then
-        -- só vale se quem mandou é mesmo o jogador citado (evita forjar)
-        if senderName == target and target ~= LocalPlayer.Name then
-            activeScriptUsers[target] = true
-            local peer = FantasmaTag.peers[target] or {}
-            FantasmaTag.peers[target] = peer
-            for _, part in ipairs(parts) do
-                local c = part:match("^COL_(%d+)$")
-                if c then peer.color = tonumber(c) end
-                local t = part:match("^TAG_(%d)$")
-                if t then peer.off = (t == "0") end
+    -- alvo vem em minúsculo: acha o jogador de verdade (nome ou apelido) / "all"
+    if target then
+        local lt = string.lower(target)
+        if lt == "all" or lt == "todos" then
+            target = "ALL"
+        else
+            for _, pl in ipairs(Players:GetPlayers()) do
+                if string.lower(pl.Name) == lt or string.lower(pl.DisplayName) == lt then
+                    target = pl.Name
+                    break
+                end
             end
-            FantasmaTag.refreshByName(target)
         end
     end
 
@@ -7732,6 +8020,11 @@ function processNetMessage(msg, senderName)
 
     if action == "HUBBAN" or action == "HUBUNBAN" then
         HUBMOD.onNet(action, senderName, target)
+        return
+    end
+
+    if action == "CTRLPLAYER" and target and extraArg then
+        CTRLPLAYER.aplicar(target, extraArg)
         return
     end
 
@@ -7840,7 +8133,6 @@ task.spawn(function()
     end)
     task.wait(1)
     FantasmaTag.announce(true)
-    sendNetCmd(";PING ALL")
 end)
 
 -- ================== ADM HUB ==================
@@ -8056,8 +8348,11 @@ FantasmaGoner.hookOK = pcall(function()
     local old
     old = hookmetamethod(game, "__namecall", (newcclosure or function(f) return f end)(function(self, ...)
         if FantasmaGoner.armed then
-            local m = getnamecallmethod()
-            if (m == "FireServer" or m == "InvokeServer") and not checkcaller() then
+            local m = getnamecallmethod and getnamecallmethod()
+            -- executores sem checkcaller (alguns mobile) não derrubam o hook
+            local fromExec = false
+            if checkcaller then local okC, r = pcall(checkcaller) fromExec = okC and r end
+            if (m == "FireServer" or m == "InvokeServer") and not fromExec then
                 local cn = typeof(self) == "Instance" and self.ClassName or ""
                 if cn == "RemoteEvent" or cn == "RemoteFunction" then
                     local nm = string.lower(self.Name)
@@ -9699,6 +9994,7 @@ else
     local HUB_NAME   = "Fantasma1l hub"
     local HUB_VER    = "FANTASMA1L HUB | Administrator Version | V1.29"
     local HUB_AUTHOR = "By Fantasma1l / renegado6661l"
+    local HUB_ICON   = "rbxassetid://96158245519599"   -- imagem no lugar do fantasma
 
     -- chama método do WindUI tentando as duas assinaturas (obj:método e obj.método)
     local function try(obj, name, ...)
@@ -9775,7 +10071,7 @@ else
     local Window = WindUI:CreateWindow({
         Title        = HUB_NAME .. " | " .. HUB_VER,
         Author       = HUB_AUTHOR,
-        Icon         = "ghost",
+        Icon         = HUB_ICON,
         Theme        = "Dark",
         Transparent  = true,
         Size         = UDim2.fromOffset(620, 400),
@@ -9789,7 +10085,7 @@ else
     pcall(function()
         Window:EditOpenButton({
             Title           = HUB_NAME .. " | Administrador",
-            Icon            = "ghost",
+            Icon            = HUB_ICON,
             CornerRadius    = UDim.new(1, 0),
             StrokeThickness = 3,
             Color           = ColorSequence.new(
@@ -9800,6 +10096,23 @@ else
             Enabled         = true,
             Draggable       = true,
         })
+    end)
+
+
+    -- ícone da janela balançando
+    task.spawn(function()
+        task.wait(0.6)
+        local main = Window.UIElements and Window.UIElements.Main
+        if not main then return end
+        for _, d in ipairs(main:GetDescendants()) do
+            if d:IsA("ImageLabel") and string.find(tostring(d.Image), "96158245519599", 1, true) then
+                d.Rotation = -8
+                game:GetService("TweenService"):Create(d,
+                    TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+                    { Rotation = 8 }):Play()
+                break
+            end
+        end
     end)
 
     -- ================== AÇÕES ==================
@@ -9844,7 +10157,7 @@ else
         return { kind = "button", title = title, desc = desc, cb = cb }
     end
     local function exec(name, action, withExtra)
-        return cmd(";" .. name, "Execute ;" .. name .. " no Jogador", function()
+        return cmd("/" .. name, "Execute /" .. name .. " no Jogador", function()
             triggerCommand(action, selectedPlayerName, withExtra and selectedPlayerName or nil)
         end)
     end
@@ -9854,10 +10167,14 @@ else
             name = "Admin Commands", icon = "shield-check",
             section = "Admin", sectionIcon = "settings-2",
             items = {
+                cmd("/verificar", "Mostra no seu chat quem está usando o hub neste servidor", function()
+                    task.spawn(FantasmaTag.verify)
+                end),
+                { kind = "section", title = "Comandos Gerais" },
                 exec("kick",     "KICK"),
-                { kind = "input", title = "Motivo do Kick", placeholder = "Digite o motivo...",
+                { kind = "input", title = "Motivo do Kick", desc = "Coloque um motivo para dar kick", placeholder = "Digite o motivo...",
                   cb = function(t) HUBCFG.kickReason = t end },
-                cmd(";kickmotivo", "Runs ;Kick PlayerName Reason", function()
+                cmd("/kickmotivo", "Dá kick no jogador com o motivo digitado acima", function()
                     if selectedPlayerName == LocalPlayer.Name then
                         notify("ADM", "Selecione outro jogador como alvo.")
                         return
@@ -9872,7 +10189,7 @@ else
                 exec("unfloat",    "UNFLOAT"),
                 exec("rejoin",     "REJOIN"),
                 exec("fling",      "FLING"),
-                cmd(";flingall", "Fling em TODOS que usam o hub (menos você)", function()
+                cmd("/flingall", "Fling em TODOS que usam o hub (menos você)", function()
                     triggerCommand("FLING", "ALL")
                 end),
                 exec("kill",     "KILL"),
@@ -9880,69 +10197,69 @@ else
                 exec("unfreeze", "UNFREEZE"),
                 exec("ice",      "ICE"),
                 exec("unice",    "UNICE"),
-                exec("jail",     "JAIL", true),
-                exec("unjail",   "UNJAIL", true),
-                exec("castigo",   "CASTIGO", true),
-                exec("uncastigo", "UNCASTIGO", true),
+                exec("jail",     "JAIL"),
+                exec("unjail",   "UNJAIL"),
+                exec("castigo",   "CASTIGO"),
+                exec("uncastigo", "UNCASTIGO"),
                 exec("explode",  "EXPLODE"),
                 exec("crash",    "CRASH"),
                 exec("bring",    "TP_TO_POS"),
                 exec("goto",     "TP_ME"),
                 exec("visible",  "VISIBLE"),
-                cmd(";skyline",  "Atropelar o Jogador com Skyline", function() spawnSkyline(selectedPlayerName) end),
-                cmd(";hdpainel",   "Colocar o HD Painel no jogo (só aparece pra você)", function() HDPAINEL.spawn() end),
-                cmd(";unhdpainel", "Remover o HD Painel", function() HDPAINEL.clear() end),
+                cmd("/skyline",  "Atropelar o Jogador com Skyline", function() spawnSkyline(selectedPlayerName) end),
+                cmd("/hdpainel",   "Colocar o HD Painel no jogo (só aparece pra você)", function() HDPAINEL.spawn() end),
+                cmd("/unhdpainel", "Remover o HD Painel", function() HDPAINEL.clear() end),
                 exec("kamui",    "KAMUI"),
-                cmd(";backrooms",   "Backrooms (Eu e o Alvo)", function()
+                cmd("/backrooms",   "Backrooms (Eu e o Alvo)", function()
                     WORLD.cast("BACKROOMS", selectedPlayerName)
                 end),
-                cmd(";unbackrooms", "Sair das Backrooms (tela preta e volta onde estava)", function()
+                cmd("/unbackrooms", "Sair das Backrooms (tela preta e volta onde estava)", function()
                     WORLD.uncast("BACKROOMS")
                 end),
-                cmd(";lifeform",   "The Lifeform no Alvo", function()
+                cmd("/lifeform",   "The Lifeform no Alvo", function()
                     triggerCommand("LIFEFORM_SPAWN", selectedPlayerName, selectedPlayerName)
                 end),
-                cmd(";unlifeform", "Remover The Lifeform", function()
+                cmd("/unlifeform", "Remover The Lifeform", function()
                     task.spawn(function() pcall(clearLifeform) end)
                     sendNetCmd(";LIFEFORM_CLEAR ALL")
                 end),
-                cmd(";poolrooms",   "Poolrooms (Eu e o Alvo)", function()
+                cmd("/poolrooms",   "Poolrooms (Eu e o Alvo)", function()
                     WORLD.cast("POOLROOMS", selectedPlayerName)
                 end),
-                cmd(";unpoolrooms", "Sair das Poolrooms (tela preta e volta onde estava)", function()
+                cmd("/unpoolrooms", "Sair das Poolrooms (tela preta e volta onde estava)", function()
                     WORLD.uncast("POOLROOMS")
                 end),
-                cmd(";level188",   "Level 188 - Courtyard of Windows (Eu e o Alvo)", function()
+                cmd("/level188",   "Level 188 - Courtyard of Windows (Eu e o Alvo)", function()
                     WORLD.cast("LEVEL188", selectedPlayerName)
                 end),
-                cmd(";unlevel188", "Sair do Level 188 (tela preta e volta onde estava)", function()
+                cmd("/unlevel188", "Sair do Level 188 (tela preta e volta onde estava)", function()
                     WORLD.uncast("LEVEL188")
                 end),
-                cmd(";level188all", "Level 188 - Courtyard of Windows (Todos)", function() triggerCommand("LEVEL188_SPAWN", "ALL") end),
-                cmd(";salabranca",    "Sala Branca (Eu e o Alvo)", function()
+                cmd("/level188all", "Level 188 - Courtyard of Windows (Todos)", function() triggerCommand("LEVEL188_SPAWN", "ALL") end),
+                cmd("/salabranca",    "Sala Branca (Eu e o Alvo)", function()
                     WORLD.cast("SALABRANCA", selectedPlayerName)
                 end),
-                cmd(";salabrancaall", "Sala Branca (Todos)", function() triggerCommand("SALABRANCA_SPAWN", "ALL") end),
-                cmd(";unsalabranca",  "Sair da Sala Branca (tela preta e volta onde estava)", function()
+                cmd("/salabrancaall", "Sala Branca (Todos)", function() triggerCommand("SALABRANCA_SPAWN", "ALL") end),
+                cmd("/unsalabranca",  "Sair da Sala Branca (tela preta e volta onde estava)", function()
                     WORLD.uncast("SALABRANCA")
                 end),
-                cmd(";ilhadoblox",    "Ilha do Blox - mapa Blox Fruits (Eu e o Alvo)", function()
+                cmd("/ilhadoblox",    "Ilha do Blox - mapa Blox Fruits (Eu e o Alvo)", function()
                     WORLD.cast("ILHABLOX", selectedPlayerName)
                 end),
-                cmd(";ilhadobloxall", "Ilha do Blox (Todos)", function() triggerCommand("ILHABLOX_SPAWN", "ALL") end),
-                cmd(";unilhadoblox",  "Sair da Ilha do Blox (tela preta e volta onde estava)", function()
+                cmd("/ilhadobloxall", "Ilha do Blox (Todos)", function() triggerCommand("ILHABLOX_SPAWN", "ALL") end),
+                cmd("/unilhadoblox",  "Sair da Ilha do Blox (tela preta e volta onde estava)", function()
                     WORLD.uncast("ILHABLOX")
                 end),
-                cmd(";meepcity4",     "MeepCity4 - teleporta só você pro mapa (modelo 16423000248)", function()
+                cmd("/meepcity4",     "MeepCity4 - teleporta só você pro mapa (modelo 16423000248)", function()
                     WORLD.handle("MEEPCITY", "spawn", LocalPlayer.Name, "")
                 end),
-                cmd(";unmeepcity4",   "Sair do MeepCity4 (tela preta e volta onde estava)", function()
+                cmd("/unmeepcity4",   "Sair do MeepCity4 (tela preta e volta onde estava)", function()
                     task.spawn(WORLD.exit, "MEEPCITY")
                 end),
-                cmd(";fnaf2",   "FNAF 2 - animatrônicos perseguem você e o alvo (Eu e o Alvo)", function()
+                cmd("/fnaf2",   "FNAF 2 - animatrônicos perseguem você e o alvo (Eu e o Alvo)", function()
                     WORLD.cast("FNAF2", selectedPlayerName)
                 end),
-                cmd(";unfnaf2", "Sair do FNAF 2 (tela preta e volta onde estava)", function()
+                cmd("/unfnaf2", "Sair do FNAF 2 (tela preta e volta onde estava)", function()
                     WORLD.uncast("FNAF2")
                 end),
             },
@@ -9951,48 +10268,48 @@ else
             name = "Monstros", icon = "skull",
             section = "Monstros (vão atrás do alvo selecionado)", sectionIcon = "footprints",
             items = {
-                cmd(";noli",   "Mandar o Noli perseguir e atacar o alvo", function()
+                cmd("/noli",   "Mandar o Noli perseguir e atacar o alvo", function()
                     NOLI.cast(selectedPlayerName)
                 end),
-                cmd(";unnoli", "Fazer o Noli ir embora", function()
+                cmd("/unnoli", "Fazer o Noli ir embora", function()
                     NOLI.cancelAll()
                 end),
-                cmd(";nolifinta", "Finta (mostra o aviso sem teleportar; deixa o próximo teleporte mais rápido)", function()
+                cmd("/nolifinta", "Finta (mostra o aviso sem teleportar; deixa o próximo teleporte mais rápido)", function()
                     NOLI.feint()
                 end),
             },
         },
         {
-            name = "Players Effect", icon = "wand-2",
+            name = "Players Effect", icon = "tv",
             section = "Efeitos Especiais e Jumpscares", sectionIcon = "flame",
             items = {
                 exec("jumps1", "JUMPSCARE_1"),
                 exec("jumps2", "JUMPSCARE_2"),
                 exec("jumps3", "JUMPSCARE_3"),
-                cmd(";flash",    "Flash (ligar/desligar)", function() toggleFX("FLASH") end),
-                cmd(";goldaura", "Aura Dourada (ligar/desligar)", function() toggleFX("AURA") end),
-                cmd(";brainrot",      "Roube um Brainrot (Eu e Alvo)", function()
+                cmd("/flash",    "Flash (ligar/desligar)", function() toggleFX("FLASH") end),
+                cmd("/goldaura", "Aura Dourada (ligar/desligar)", function() toggleFX("AURA") end),
+                cmd("/brainrot",      "Roube um Brainrot (Eu e Alvo)", function()
                     WORLD.cast("BRAINROT", selectedPlayerName)
                 end),
-                cmd(";brainrotall",   "Roube um Brainrot (Todos)", function() triggerCommand("BRAINROT_SPAWN", "ALL") end),
-                cmd(";unbrainrot",    "Sair do Brainrot (tela preta e volta onde estava)", function()
+                cmd("/brainrotall",   "Roube um Brainrot (Todos)", function() triggerCommand("BRAINROT_SPAWN", "ALL") end),
+                cmd("/unbrainrot",    "Sair do Brainrot (tela preta e volta onde estava)", function()
                     WORLD.uncast("BRAINROT")
                 end),
-                cmd(";sukuna",    "Expansão de Domínio [Sukuna]", function() triggerCommand("SUKUNA_DOMAIN", "ALL") end),
-                cmd(";gojodominio", "Expansão de Domínio [Gojo] no jogador MAIS PRÓXIMO", function()
+                cmd("/sukuna",    "Expansão de Domínio [Sukuna]", function() triggerCommand("SUKUNA_DOMAIN", "ALL") end),
+                cmd("/gojodominio", "Expansão de Domínio [Gojo] no jogador MAIS PRÓXIMO", function()
                     GOJO.cast("NEAREST")
                 end),
-                cmd(";gojodominiosel", "Expansão de Domínio [Gojo] no alvo selecionado (pode ser você)", function()
+                cmd("/gojodominiosel", "Expansão de Domínio [Gojo] no alvo selecionado (pode ser você)", function()
                     GOJO.cast(selectedPlayerName)
                 end),
-                cmd(";gojocancel", "Cancelar a Expansão de Domínio", function()
+                cmd("/gojocancel", "Cancelar a Expansão de Domínio", function()
                     GOJO.cancelAll()
                 end),
-                cmd(";gonerplayer", "Goner Player (roupa + Machado Goner)", function() FantasmaGoner.activate() end),
-                cmd(";gonerlearn", "Modo manual: ensinar roupa/animação (só se o automático falhar)", function() FantasmaGoner.relearn() end),
-                cmd(";coolkideffectplayer", "Coolkid Effect Player (roupa + Martelo)", function() FantasmaCoolkid.activate() end),
-                cmd(";tacos",     "Chuva de Tacos (Server)", function() triggerCommand("TACO_RAIN", "ALL") end),
-                cmd(";untacos",   "Desativar Chuva de Tacos (Server)", function() triggerCommand("TACO_OFF", "ALL") end),
+                cmd("/gonerplayer", "Goner Player (roupa + Machado Goner)", function() FantasmaGoner.activate() end),
+                cmd("/gonerlearn", "Modo manual: ensinar roupa/animação (só se o automático falhar)", function() FantasmaGoner.relearn() end),
+                cmd("/coolkideffectplayer", "Coolkid Effect Player (roupa + Martelo)", function() FantasmaCoolkid.activate() end),
+                cmd("/tacos",     "Chuva de Tacos (Server)", function() triggerCommand("TACO_RAIN", "ALL") end),
+                cmd("/untacos",   "Desativar Chuva de Tacos (Server)", function() triggerCommand("TACO_OFF", "ALL") end),
             },
         },
         {
@@ -10001,12 +10318,25 @@ else
             items = {
                 { kind = "input", title = "Texto da Mensagem", placeholder = "Digite a frase...",
                   cb = function(t) customChatText = t end },
-                cmd(";say", "Say with the Target", function()
+                cmd("/say", "Say with the Target", function()
                     if customChatText ~= "" then
                         triggerCommand("CHAT_AS", selectedPlayerName, customChatText)
                     end
                 end),
-                cmd(";view", "Controlar Visão (View)", function()
+                cmd("/controlarplayer", "Controlar Player (WASD anda, Espaço pula)", function()
+                    if CTRLADM.ativo then
+                        CTRLADM.desligar()
+                        notify("ADM", "Controle do player desligado.")
+                        return
+                    end
+                    if not selectedPlayerName or selectedPlayerName == "" then
+                        notify("ADM", "Selecione um alvo primeiro.")
+                        return
+                    end
+                    CTRLADM.ligar(selectedPlayerName)
+                    notify("ADM", "Controlando " .. selectedPlayerName .. ": W A S D anda, Espaço pula. Clique de novo pra soltar.")
+                end),
+                cmd("/view", "Controlar Visão (View)", function()
                     isControlling = not isControlling
                     local tp = Players:FindFirstChild(selectedPlayerName)
                     if isControlling and tp and tp.Character then
@@ -10015,16 +10345,15 @@ else
                         workspace.CurrentCamera.CameraSubject = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
                     end
                 end),
-                exec("c00lkidd", "COOLKID_EFFECT", true),
-                exec("unc00lkidd", "COOLKID_OFF", true),
+                exec("c00lkidd", "COOLKID_EFFECT"),
+                exec("unc00lkidd", "COOLKID_OFF"),
             },
         },
         {
             name = "Authorized", icon = "key-round",
             section = "Authorized", sectionIcon = "badge-check",
             items = {
-                cmd(";verificar", "Ver quem está usando o hub", function() FantasmaTag.verify() end),
-                cmd(";spawn", "Sair dos mundos (voltar ao spawn)", function() task.spawn(sair) end),
+                cmd("/spawn", "Sair dos mundos (voltar ao spawn)", function() task.spawn(sair) end),
             },
         },
     }
@@ -10033,14 +10362,16 @@ else
     local dropdowns = {}
     local built = 0
 
-    local function addTarget(tab)
+    local function addTarget(tab, before, after)
+        if before then before(tab) end
         local dd = tab:Dropdown({
-            Title    = "Selecionar Alvo",
+            Title    = "Selecionar Jogador",
             Values   = getPlayerNames(),
             Value    = selectedPlayerName,
             Callback = function(v) selectedPlayerName = v end,
         })
         table.insert(dropdowns, dd)
+        if after then after(tab) end
         tab:Button({
             Title = "Atualizar lista",
             Desc  = "Atualiza a lista de Selecionar Alvo com quem está no servidor agora",
@@ -10064,26 +10395,73 @@ else
     end
 
     local function addItem(tab, item)
-        if item.kind == "input" then
-            tab:Input({ Title = item.title, Placeholder = item.placeholder, Callback = item.cb })
+        if item.kind == "section" then
+            tab:Section({ Title = item.title })
+        elseif item.kind == "input" then
+            tab:Input({ Title = item.title, Desc = item.desc, Placeholder = item.placeholder, Callback = item.cb })
         else
-            tab:Button({ Title = item.title, Desc = item.desc, Icon = "mouse-pointer-click", Callback = item.cb })
+            tab:Button({ Title = item.title, Desc = item.desc, Icon = "mouse-pointer-click", IconAlign = "Right", Justify = "Between", Callback = item.cb })
         end
         built += 1
         if built % 8 == 0 then task.wait() end   -- não congela a tela ao montar o painel
     end
 
+    -- Visualizar Jogador (liga/desliga a câmera no jogador selecionado)
+    local viewOn, viewConn = false, nil
+    local function stopView()
+        viewOn = false
+        if viewConn then viewConn:Disconnect() viewConn = nil end
+        pcall(function()
+            local h = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+            if h then workspace.CurrentCamera.CameraSubject = h end
+        end)
+    end
+    local function startView()
+        viewOn = true
+        if viewConn then viewConn:Disconnect() end
+        viewConn = RunService.RenderStepped:Connect(function()
+            local cam = workspace.CurrentCamera
+            local tp = Players:FindFirstChild(selectedPlayerName or "")
+            local h = tp and tp.Character and tp.Character:FindFirstChildOfClass("Humanoid")
+            if not h then
+                h = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+            end
+            if cam and h and cam.CameraSubject ~= h then cam.CameraSubject = h end
+        end)
+    end
+
+    local function serverHopButton(tab)
+        tab:Button({
+            Title = "Server hop",
+            Desc  = "Entra num servidor com um usuário do Fantasma1l Hub",
+            Icon  = "mouse-pointer-click", IconAlign = "Right", Justify = "Between",
+            Callback = function() SERVERHOP.hop() end,
+        })
+    end
+    local function viewToggle(tab)
+        tab:Toggle({
+            Title = "Visualizar Jogador",
+            Desc  = "Ativa/desativa visão do jogador selecionado",
+            Value = false,
+            Callback = function(v) if v then startView() else stopView() end end,
+        })
+    end
+
     for _, cat in ipairs(CATEGORIES) do
         local tab = Window:Tab({ Title = cat.name, Icon = cat.icon })
-        if cat.name ~= "Authorized" then addTarget(tab) end
-        tab:Section({ Title = cat.section, Icon = cat.sectionIcon })
+        if cat.name == "Admin Commands" then
+            addTarget(tab, serverHopButton, viewToggle)
+        elseif cat.name ~= "Authorized" then
+            addTarget(tab)
+        end
+        tab:Section({ Title = (cat.name == "Admin Commands") and "Verificação e Tags" or cat.section })
         for _, item in ipairs(cat.items) do addItem(tab, item) end
     end
 
     -- ================== ABA MAPAS (ícones de mapa) ==================
     local TabMapas = Window:Tab({ Title = "Mapas", Icon = "map" })
     addTarget(TabMapas)
-    TabMapas:Section({ Title = "Mapas (você e o alvo entram juntos)", Icon = "compass" })
+    TabMapas:Section({ Title = "Mapas (você e o alvo entram juntos)" })
 
     local lastMap = "BACKROOMS"
     local MAPAS = {
@@ -10107,7 +10485,7 @@ else
         })
     end
 
-    TabMapas:Section({ Title = "Sair", Icon = "log-out" })
+    TabMapas:Section({ Title = "Sair" })
     TabMapas:Button({
         Title = "Sair do mapa atual",
         Desc  = "Tela preta e volta pro lugar onde você estava (tira você e o alvo)",
@@ -10125,7 +10503,7 @@ else
     local TabCfg = Window:Tab({ Title = "Configuração", Icon = "settings" })
 
     -- ---- Tag ----
-    TabCfg:Section({ Title = "Tag", Icon = "tag" })
+    TabCfg:Section({ Title = "Tag" })
     TabCfg:Toggle({
         Title = "Tag ativada",
         Desc  = "Liga/desliga a tag (a sua e as que você vê)",
@@ -10141,7 +10519,7 @@ else
     })
 
     -- ---- Desempenho ----
-    TabCfg:Section({ Title = "Desempenho", Icon = "gauge" })
+    TabCfg:Section({ Title = "Desempenho" })
     TabCfg:Dropdown({
         Title  = "Anti-lag",
         Desc   = "Reduz sombras/efeitos do mapa para não travar. Nenhuma função do hub é removida",
@@ -10152,12 +10530,13 @@ else
     FantasmaPerf.set("Leve")
 
     -- ---- Aparência: transparência do painel ----
-    TabCfg:Section({ Title = "Aparência", Icon = "paintbrush" })
-    local transparentOn, transparentVal = true, 0.2
+    TabCfg:Section({ Title = "Aparência" })
+    local transparentOn, transparentVal = true, 0.25
     local function applyTransparency()
         pcall(function() WindUI.TransparencyValue = transparentVal end)
         try(Window, "ToggleTransparency", transparentOn)
     end
+    applyTransparency()
     TabCfg:Toggle({
         Title = "Painel transparente",
         Desc  = "Liga/desliga a transparência do painel",
@@ -10168,15 +10547,15 @@ else
         Title = "Transparência do painel",
         Desc  = "0 = sólido | 0.9 = bem transparente",
         Step  = 0.05,
-        Value = { Min = 0, Max = 0.9, Default = 0.2 },
+        Value = { Min = 0, Max = 0.9, Default = 0.25 },
         Callback = function(v)
-            transparentVal = tonumber(v) or 0.2
+            transparentVal = tonumber(v) or 0.25
             applyTransparency()
         end,
     })
 
     -- ---- Cor do painel (degradê com sombra) ----
-    TabCfg:Section({ Title = "Cor do painel", Icon = "palette" })
+    TabCfg:Section({ Title = "Cor do painel" })
     TabCfg:Dropdown({
         Title  = "Tema / cor",
         Desc   = "Azul, vermelho, laranja, roxo, amarelo, verde, cinza, branco, preto e combinações",
@@ -10189,7 +10568,7 @@ else
     })
 
     -- ---- Fundo (imagem) ----
-    TabCfg:Section({ Title = "Fundo (imagem)", Icon = "image" })
+    TabCfg:Section({ Title = "Fundo (imagem)" })
     local BG_IDS = {
         ["Gojo"] = 99188277568430,
         ["Toji"] = 99521340506230,
@@ -10265,7 +10644,7 @@ else
         lbl.Active = false
         pcall(function() lbl.Interactable = false end)
         local corner = Instance.new("UICorner")
-        corner.CornerRadius = UDim.new(0, 16)
+        corner.CornerRadius = UDim.new(0, 8)
         corner.Parent = lbl
         lbl.Parent = host
         bgLabel = lbl
@@ -10310,7 +10689,7 @@ else
         end,
     })
 
-    TabCfg:Section({ Title = "Santuário do Sukuna", Icon = "flame" })
+    TabCfg:Section({ Title = "Santuário do Sukuna" })
     TabCfg:Dropdown({
         Title  = "Direção do santuário",
         Desc   = "Se o santuário aparecer de lado ou de costas, troque aqui",
@@ -10323,7 +10702,7 @@ else
 
     -- ---- Denúncia ----
     do
-    TabCfg:Section({ Title = "Denúncia", Icon = "flag" })
+    TabCfg:Section({ Title = "Denúncia" })
     local repTarget, repReason, repExtra = nil, "Abusou do admin", ""
     do
         local firstOther
@@ -10361,7 +10740,7 @@ else
 
     -- ---- Moderação (só o dono vê) ----
     if HUBMOD.IS_OWNER then
-        TabCfg:Section({ Title = "Moderação (só dono)", Icon = "gavel" })
+        TabCfg:Section({ Title = "Moderação (só dono)" })
         TabCfg:Button({
             Title = "Banir do hub",
             Desc  = "Bane o alvo selecionado na Denúncia: ele toma kick e não usa mais o hub",
@@ -10384,6 +10763,232 @@ else
     end -- fim Denúncia
 
     pcall(function() Window:SelectTab(1) end)
+
+    -- método documentado do WindUI: tira o painel de fundo atrás da lista de funções
+    try(Window, "SetPanelBackground", false)
+
+    -- ================== ESTILO DAS LINHAS (flat + escuro, igual ao Coquette Admin) ==================
+    -- acha a janela do WindUI procurando o botão "Server hop" (não depende da estrutura interna dele)
+    local flatRoot, flatRoot_hooked
+    local function plain(t) return (tostring(t or ""):gsub("<[^>]+>", ""):gsub("^%s+", ""):gsub("%s+$", "")) end
+    local function findRoot()
+        if flatRoot and flatRoot.Parent then return flatRoot end
+        local hosts = {}
+        pcall(function() if gethui then table.insert(hosts, gethui()) end end)
+        pcall(function() table.insert(hosts, game:GetService("CoreGui")) end)
+        pcall(function() table.insert(hosts, LocalPlayer:FindFirstChildOfClass("PlayerGui")) end)
+        for _, host in ipairs(hosts) do
+            local ok, desc = pcall(function() return host:GetDescendants() end)
+            if ok then
+                for _, d in ipairs(desc) do
+                    if (d:IsA("TextLabel") or d:IsA("TextButton")) and plain(d.Text) == "Server hop" then
+                        local gui = d:FindFirstAncestorWhichIsA("ScreenGui")
+                        if gui then flatRoot = gui return gui end
+                    end
+                end
+            end
+        end
+        local main = Window.UIElements and Window.UIElements.Main
+        if main then flatRoot = main:FindFirstAncestorWhichIsA("ScreenGui") or main return flatRoot end
+    end
+
+    local DARK = Color3.fromRGB(10, 10, 12)
+    local locked, darkened = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+    local flatCount = 0
+
+    -- apaga o visual (fundo, imagem arredondada, contorno) de um objeto e impede o WindUI de reacender no hover
+    local function clearVisual(o)
+        if o:IsA("GuiObject") then
+            if o.BackgroundTransparency < 1 then o.BackgroundTransparency = 1 flatCount += 1 end
+            if (o:IsA("ImageLabel") or o:IsA("ImageButton")) and o.Image ~= "" and o.ImageTransparency < 1 then
+                o.ImageTransparency = 1 flatCount += 1
+            end
+            if not locked[o] then
+                locked[o] = true
+                pcall(function()
+                    o:GetPropertyChangedSignal("BackgroundTransparency"):Connect(function()
+                        if o.BackgroundTransparency < 1 then o.BackgroundTransparency = 1 end
+                    end)
+                    if o:IsA("ImageLabel") or o:IsA("ImageButton") then
+                        o:GetPropertyChangedSignal("ImageTransparency"):Connect(function()
+                            if o.Image ~= "" and o.ImageTransparency < 1 then o.ImageTransparency = 1 end
+                        end)
+                    end
+                end)
+            end
+        end
+        for _, c in ipairs(o:GetChildren()) do
+            if c:IsA("UIStroke") then c.Transparency = 1 end
+            if c:IsA("UIGradient") then c.Enabled = false end
+        end
+    end
+
+    -- escurece um fundo grande da janela (uma vez fica meio transparente; o slider continua funcionando)
+    local function darken(o)
+        if not o:IsA("GuiObject") then return end
+        for _, c in ipairs(o:GetChildren()) do
+            if c:IsA("UIStroke") then c.Transparency = 1 end   -- tira o contorno da área de funções
+        end
+        local alpha = math.clamp((transparentVal or 0.25) + 0.15, 0, 0.9)
+        if (o:IsA("ImageLabel") or o:IsA("ImageButton")) and o.Image ~= "" then
+            o.ImageColor3 = DARK
+            if not darkened[o] then darkened[o] = true o.ImageTransparency = math.max(o.ImageTransparency, alpha) end
+        end
+        if o.BackgroundTransparency < 1 then
+            o.BackgroundColor3 = DARK
+            if not darkened[o] then darkened[o] = true o.BackgroundTransparency = math.max(o.BackgroundTransparency, alpha) end
+        end
+    end
+
+    local function flattenRows()
+        local root = findRoot()
+        if not root then return end
+        local sfs = {}
+        for _, d in ipairs(root:GetDescendants()) do
+            if d:IsA("ScrollingFrame") then table.insert(sfs, d) end
+        end
+        -- linha vertical fina que separa o menu de abas da área de funções
+        local rw, rh = root.AbsoluteSize.X, root.AbsoluteSize.Y
+        for _, d in ipairs(root:GetDescendants()) do
+            pcall(function()
+                if d:IsA("Frame") and d.BackgroundTransparency < 1
+                    and d.AbsoluteSize.X <= math.max(3, rw * 0.004)
+                    and d.AbsoluteSize.Y > rh * 0.2
+                    and not d:FindFirstAncestorWhichIsA("ScrollingFrame") then
+                    clearVisual(d)
+                end
+            end)
+        end
+        for _, sf in ipairs(sfs) do
+            -- 1) cada texto da lista: apaga o "cartão" de todos os pais até a lista (linha achatada)
+            for _, t in ipairs(sf:GetDescendants()) do
+                if t:IsA("TextLabel") and plain(t.Text) ~= "" then
+                    local a = t.Parent
+                    while a and a ~= sf do
+                        pcall(clearVisual, a)
+                        a = a.Parent
+                    end
+                end
+            end
+            -- 2) pais da lista (área de conteúdo) até a janela: escuros
+            local a = sf.Parent
+            while a and a ~= root do
+                pcall(darken, a)
+                a = a.Parent
+            end
+        end
+        -- título branco / descrição cinza nas linhas
+        for _, t in ipairs(root:GetDescendants()) do
+            pcall(function()
+                if t:IsA("TextLabel") and t.Text ~= "" and t:FindFirstAncestorWhichIsA("ScrollingFrame") then
+                    local row = t.Parent
+                    local labels = {}
+                    for _, x in ipairs(row:GetChildren()) do
+                        if x:IsA("TextLabel") and x.Text ~= "" then table.insert(labels, x) end
+                    end
+                    if #labels == 2 then
+                        table.sort(labels, function(a, b) return a.AbsolutePosition.Y < b.AbsolutePosition.Y end)
+                        labels[1].TextColor3 = Color3.fromRGB(255, 255, 255)
+                        labels[2].TextColor3 = Color3.fromRGB(150, 150, 150)
+                    end
+                end
+            end)
+        end
+    end
+    task.spawn(function()
+        task.wait(1.5)
+        for _ = 1, 12 do
+            pcall(flattenRows)
+            local root = flatRoot
+            if root and not flatRoot_hooked then
+                flatRoot_hooked = true
+                local pending = false
+                root.DescendantAdded:Connect(function()
+                    if pending then return end
+                    pending = true
+                    task.delay(0.4, function() pending = false pcall(flattenRows) end)
+                end)
+            end
+            task.wait(2.5)
+        end
+        if not flatRoot then
+            notify("Estilo", "Não achei a janela do painel pra ajustar o visual.")
+        elseif flatCount == 0 then
+            notify("Estilo", "Achei a janela, mas nenhuma linha pra ajustar.")
+        end
+    end)
+
+    -- ================== CANTOS DA JANELA (menos arredondados, igual ao Coquette Admin) ==================
+    -- UICorner.CornerRadius é propriedade oficial do Roblox; só mexo nos cantos de objetos do tamanho da janela
+    local WINDOW_CORNER = UDim.new(0, 8)   -- aumente o número pra arredondar mais, diminua pra ficar mais quadrado
+    local function roundWindowCorners()
+        local root = findRoot()
+        if not root then return end
+        for _, d in ipairs(root:GetDescendants()) do
+            if d:IsA("UICorner") then
+                local par = d.Parent
+                if par and par:IsA("GuiObject") and not par:FindFirstAncestorWhichIsA("ScrollingFrame")
+                    and par.AbsoluteSize.X >= 300 and par.AbsoluteSize.Y >= 150
+                    and d.CornerRadius ~= WINDOW_CORNER then
+                    d.CornerRadius = WINDOW_CORNER
+                end
+            end
+        end
+    end
+    task.spawn(function()
+        task.wait(1.5)
+        for _ = 1, 20 do
+            pcall(roundWindowCorners)
+            task.wait(1.5)
+        end
+    end)
+
+    -- ================== DIAGNÓSTICO: copia a estrutura real da janela (pra ajustar sem chutar) ==================
+    local function dumpWindow()
+        local root = findRoot()
+        if not root then notify("Diagnóstico", "Não achei a janela.") return end
+        local lines = { "ROOT: " .. root.Name .. " (" .. root.ClassName .. ")" }
+        local function c3(c) return string.format("%d,%d,%d", c.R * 255, c.G * 255, c.B * 255) end
+        local function walk(o, depth)
+            if #lines > 400 then return end
+            for _, ch in ipairs(o:GetChildren()) do
+                if ch:IsA("GuiObject") then
+                    local sz = ch.AbsoluteSize
+                    if sz.X >= 120 and sz.Y >= 60 then
+                        local t = string.rep("  ", depth) .. ch.Name .. " [" .. ch.ClassName .. "] "
+                            .. math.floor(sz.X) .. "x" .. math.floor(sz.Y)
+                            .. " bgT=" .. string.format("%.2f", ch.BackgroundTransparency)
+                            .. " bg=" .. c3(ch.BackgroundColor3)
+                        if ch:IsA("ImageLabel") or ch:IsA("ImageButton") then
+                            t = t .. " img=" .. tostring(ch.Image) .. " imgT=" .. string.format("%.2f", ch.ImageTransparency)
+                        end
+                        for _, k in ipairs(ch:GetChildren()) do
+                            if k:IsA("UICorner") then t = t .. " corner=" .. tostring(k.CornerRadius) end
+                            if k:IsA("UIGradient") then t = t .. " gradient" end
+                            if k:IsA("UIStroke") then t = t .. " stroke" end
+                        end
+                        table.insert(lines, t)
+                        walk(ch, depth + 1)
+                    end
+                else
+                    walk(ch, depth)
+                end
+            end
+        end
+        walk(root, 1)
+        local txt = table.concat(lines, "\n")
+        local copied = false
+        pcall(function() if setclipboard then setclipboard(txt) copied = true end end)
+        print(txt)
+        notify("Diagnóstico", copied and "Estrutura copiada! Cola no chat." or "Sem clipboard: veja no console (F9).")
+    end
+    TabCfg:Section({ Title = "Diagnóstico" })
+    TabCfg:Button({
+        Title = "Copiar estrutura da janela",
+        Desc  = "Copia os dados reais do painel pra colar no chat e ajustar cor/cantos certinho",
+        Icon  = "copy",
+        Callback = function() pcall(dumpWindow) end,
+    })
 
     -- Mantém o dropdown de alvo atualizado
     local function refreshPlayers()
