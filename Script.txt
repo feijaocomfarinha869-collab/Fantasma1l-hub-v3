@@ -34,7 +34,7 @@ local WHITELIST = {
     ["renegado6661l"]             = { Role = "DONO" },
     
     -- SUB DONO (2 VAGAS)
-    ["BaconSigmaaura67420"]  = { Role = "SUB DONO" },
+    ["Gh0stKernel"]  = { Role = "SUB DONO" },
     ["darkADM_ofc"]  = { Role = "SUB DONO" },
     
     -- ADMS (9 VAGAS)
